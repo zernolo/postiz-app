@@ -1,0 +1,34 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+: "${MAAT_WORK:?}" "${MAAT_REPO:?}" "${MAAT_COMMIT:?}"
+[[ "$MAAT_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+[[ $(git -C "$MAAT_REPO" rev-parse HEAD) == "$MAAT_COMMIT" ]]
+[[ $(node --version) == v22.* ]] || { echo "Node 22 required"; exit 4; }
+[[ $(pnpm --version) == 10.6.1 ]] || { echo "pnpm 10.6.1 required"; exit 4; }
+export CI=true NEXT_TELEMETRY_DISABLED=1
+# Never read production .env files; build a verified source snapshot.
+export DATABASE_URL=postgresql://fixture:fixture@127.0.0.1:1/postiz_build
+export REDIS_URL=redis://127.0.0.1:1
+export FRONTEND_URL=http://127.0.0.1:4200
+export NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:3000
+export BACKEND_INTERNAL_URL=http://127.0.0.1:3000
+export JWT_SECRET=build-fixture-not-a-production-secret
+export STORAGE_PROVIDER=local IS_GENERAL=true MAAT_META_APPS='[]'
+unset SENTRY_AUTH_TOKEN SENTRY_ORG SENTRY_PROJECT NEXT_PUBLIC_GTM_ID FACEBOOK_APP_ID FACEBOOK_APP_SECRET INSTAGRAM_CONFIG_ID
+src="$MAAT_WORK/source"
+if [[ -e "$src" || -L "$src" ]]; then
+    [[ -d "$src" && ! -L "$src" && -f "$MAAT_WORK/source.commit" ]]
+    [[ $(cat "$MAAT_WORK/source.commit") == "$MAAT_COMMIT" ]]
+else
+    stage=$(mktemp -d "$MAAT_WORK/.source.XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    git -C "$MAAT_REPO" archive "$MAAT_COMMIT" | tar -xf - -C "$stage"
+    mv -T -- "$stage" "$src"
+    trap - EXIT
+    printf '%s\n' "$MAAT_COMMIT" > "$MAAT_WORK/source.commit"
+fi
+cd "$src"
+pnpm install --frozen-lockfile
+pnpm exec prisma generate --schema libraries/nestjs-libraries/src/database/prisma/schema.prisma
+printf '%s\n' "$MAAT_COMMIT" > "$MAAT_WORK/setup.ok"

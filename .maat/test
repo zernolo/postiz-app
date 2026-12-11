@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+: "${MAAT_WORK:?}" "${MAAT_REPO:?}" "${MAAT_COMMIT:?}"
+[[ "$MAAT_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+[[ $(git -C "$MAAT_REPO" rev-parse HEAD) == "$MAAT_COMMIT" ]]
+[[ $(node --version) == v22.* ]] || { echo "Node 22 required"; exit 4; }
+[[ $(pnpm --version) == 10.6.1 ]] || { echo "pnpm 10.6.1 required"; exit 4; }
+export CI=true NEXT_TELEMETRY_DISABLED=1
+# Never read production .env files; build a verified source snapshot.
+export DATABASE_URL=postgresql://fixture:fixture@127.0.0.1:1/postiz_build
+export REDIS_URL=redis://127.0.0.1:1
+export FRONTEND_URL=http://127.0.0.1:4200
+export NEXT_PUBLIC_BACKEND_URL=http://127.0.0.1:3000
+export BACKEND_INTERNAL_URL=http://127.0.0.1:3000
+export JWT_SECRET=build-fixture-not-a-production-secret
+export STORAGE_PROVIDER=local IS_GENERAL=true MAAT_META_APPS='[]'
+unset SENTRY_AUTH_TOKEN SENTRY_ORG SENTRY_PROJECT NEXT_PUBLIC_GTM_ID FACEBOOK_APP_ID FACEBOOK_APP_SECRET INSTAGRAM_CONFIG_ID
+src="$MAAT_WORK/source"
+# These tests use only the verified tracked source and require no services.
+cd "$MAAT_REPO"
+node --experimental-strip-types --test tests/maat-meta-app.test.mjs
