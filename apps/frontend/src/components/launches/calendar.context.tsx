@@ -102,6 +102,7 @@ export interface Integrations {
   originalName?: string;
   id: string;
   internalId?: string;
+  metaAppKey?: string | null;
   disabled?: boolean;
   inBetweenSteps: boolean;
   editor: 'none' | 'normal' | 'markdown' | 'html';

@@ -19,6 +19,7 @@ import { useT } from '@gitroom/react/translation/get.transation.service.client';
 import clsx from 'clsx';
 import { PlatformIcon } from '@gitroom/frontend/components/ui/platform.icon.component';
 import copy from 'copy-to-clipboard';
+import { supportsMetaApps, useMetaAppPicker } from './helpers/meta-app-picker';
 import { capitalize } from 'lodash';
 const resolver = classValidatorResolver(ApiKeyDto);
 
@@ -517,6 +518,7 @@ export const AddProviderComponent: FC<{
   const router = useRouter();
   const fetch = useFetch();
   const modal = useModals();
+  const chooseMetaApp = useMetaAppPicker();
   const getSocialLink = useCallback(
     (
         invite: boolean,
@@ -573,6 +575,8 @@ export const AddProviderComponent: FC<{
           return;
         };
         const gotoIntegration = async (externalUrl?: string) => {
+          const metaAppKey = supportsMetaApps(identifier) ? await chooseMetaApp() : undefined;
+          if (supportsMetaApps(identifier) && !metaAppKey) return;
           // Mobile WebView: reuse the existing `externalUrl` param to
           // carry the `postiz://` deep link so the backend redirects
           // back to the iOS/Android app after OAuth completes, instead
@@ -580,6 +584,7 @@ export const AddProviderComponent: FC<{
           const params = [
             `externalUrl=${encodeURIComponent(externalUrl)}`,
             onboardingParam,
+            metaAppKey ? `metaAppKey=${encodeURIComponent(metaAppKey)}` : '',
             isMobile
               ? `redirectUrl=${encodeURIComponent('postiz://integrations')}`
               : '',
@@ -698,7 +703,7 @@ export const AddProviderComponent: FC<{
         }
         await gotoIntegration();
       },
-    [onboarding]
+    [onboarding, chooseMetaApp, isMobile]
   );
 
   const t = useT();

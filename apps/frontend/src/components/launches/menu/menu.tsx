@@ -33,6 +33,7 @@ import { ModalWrapperComponent } from '@gitroom/frontend/components/new-launch/m
 import copy from 'copy-to-clipboard';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
+import { supportsMetaApps } from '../helpers/meta-app-picker';
 
 const RenameChannelModal: FC<{
   name: string;
@@ -76,7 +77,8 @@ export const Menu: FC<{
   refreshChannel: (
     integration: Integration & {
       identifier: string;
-    }
+    },
+    changeMetaApp?: boolean
   ) => () => void;
   id: string;
   mutate: () => void;
@@ -436,6 +438,18 @@ export const Menu: FC<{
           style={{ left: show.x, top: show.y }}
           className={`fixed p-[12px] bg-newBgColorInner shadow-menu flex flex-col gap-[16px] z-[100] rounded-[8px] border border-tableBorder text-nowrap`}
         >
+          {findIntegration && supportsMetaApps(findIntegration.identifier) &&
+            !findIntegration.inBetweenSteps && (
+              <div className="px-[10px] flex flex-col gap-[6px]">
+                <span className="text-[12px] opacity-70">
+                  {t('meta_application', 'Meta application')}: {findIntegration.metaAppKey || 'legacy'}
+                </span>
+                {canDisable && <button type="button" className="text-[14px] text-start py-[4px]"
+                  onClick={() => { setShow(false); refreshChannel(findIntegration, true)(); }}>
+                  {t('change_meta_application', 'Change Meta application')}
+                </button>}
+              </div>
+            )}
           {canDisable && !findIntegration?.refreshNeeded && (
             <div
               className="flex gap-[12px] items-center py-[8px] px-[10px]"

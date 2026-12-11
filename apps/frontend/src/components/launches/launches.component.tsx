@@ -38,6 +38,7 @@ import { HubspotInstalled } from '@gitroom/frontend/components/launches/hubspot.
 import { useModals } from '@gitroom/frontend/components/layout/new-modal';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
+import { supportsMetaApps, useMetaAppPicker } from './helpers/meta-app-picker';
 
 export const SVGLine = () => {
   return (
@@ -88,7 +89,8 @@ interface MenuComponentInterface {
   refreshChannel: (
     integration: Integration & {
       identifier: string;
-    }
+    },
+    changeMetaApp?: boolean
   ) => () => void;
   collapsed: boolean;
   continueIntegration: (integration: Integration) => () => void;
@@ -560,6 +562,7 @@ export const LaunchesComponent = () => {
     []
   );
   const extensionConnect = useExtensionConnect();
+  const chooseMetaApp = useMetaAppPicker();
   const refreshChannel = useCallback(
     (
         integration: Integration & {
@@ -567,7 +570,8 @@ export const LaunchesComponent = () => {
           isCustomFields?: boolean;
           isChromeExtension?: boolean;
           customFields?: any[];
-        }
+        },
+        changeMetaApp = false
       ) =>
       async () => {
         // Custom-fields providers (Bluesky, etc.) have no OAuth URL to redirect
@@ -597,17 +601,22 @@ export const LaunchesComponent = () => {
           return;
         }
 
-        const { url } = await (
-          await fetch(
-            `/integrations/social/${integration.identifier}?refresh=${integration.internalId}`,
-            {
-              method: 'GET',
-            }
-          )
-        ).json();
-        window.location.href = url;
+        const params = new URLSearchParams({ refresh: integration.internalId });
+        if (changeMetaApp && supportsMetaApps(integration.identifier)) {
+          const key = await chooseMetaApp(integration.metaAppKey ?? 'legacy');
+          if (!key) return;
+          params.set('metaAppKey', key);
+        }
+        try {
+          const response = await fetch(`/integrations/social/${integration.identifier}?${params}`);
+          const { url, err } = await response.json();
+          if (!response.ok || err || !url) throw new Error();
+          window.location.href = url;
+        } catch {
+          toast.show(t('could_not_connect_to_platform', 'Could not connect to the platform'), 'warning');
+        }
       },
-    []
+    [chooseMetaApp, extensionConnect, fetch, modal, router, t, toast]
   );
   useEffect(() => {
     if (typeof window === 'undefined') {
