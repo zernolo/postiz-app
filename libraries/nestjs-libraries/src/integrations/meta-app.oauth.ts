@@ -21,7 +21,10 @@ export async function readMetaOAuth(
   state: string, provider: string, organizationId: string
 ): Promise<string | undefined> {
   const value = await ioRedis.get(`metaOAuth:${state}`);
-  if (!value) return isMetaProvider(provider) ? LEGACY_META_APP : undefined;
+  if (!value) {
+    if (isMetaProvider(provider)) throw new Error('Meta OAuth state expired; reconnect the channel');
+    return undefined;
+  }
   const binding = JSON.parse(value) as MetaOAuth;
   if (binding.provider !== provider || binding.organizationId !== organizationId ||
       !isMetaProvider(provider)) {

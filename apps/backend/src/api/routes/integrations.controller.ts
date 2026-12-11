@@ -1,3 +1,5 @@
+import { isMetaProvider, listMetaApps, LEGACY_META_APP } from '@gitroom/nestjs-libraries/integrations/meta-app.config';
+import { bindMetaOAuth } from '@gitroom/nestjs-libraries/integrations/meta-app.oauth';
 import {
   Body,
   Controller,
@@ -128,6 +130,7 @@ export class IntegrationsController {
             stripLinks: !!findIntegration?.stripLinks?.(),
             picture: p.picture || '/no-picture.jpg',
             identifier: p.providerIdentifier,
+            ...(isMetaProvider(p.providerIdentifier) ? { metaAppKey: p.metaAppKey ?? LEGACY_META_APP } : {}),
             inBetweenSteps: p.inBetweenSteps,
             refreshNeeded: p.refreshNeeded,
             isCustomFields: !!findIntegration.customFields,
@@ -215,11 +218,18 @@ export class IntegrationsController {
     );
   }
 
+  @Get('/meta-apps')
+  @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
+  getMetaApps(@GetOrgFromRequest() org: Organization) {
+    return listMetaApps(org.id);
+  }
+
   @Get('/social/:integration')
   @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
   async getIntegrationUrl(
     @Param('integration') integration: string,
     @Query('refresh') refresh: string,
+    @Query('metaAppKey') metaAppKey: string,
     @Query('externalUrl') externalUrl: string,
     @Query('redirectUrl') redirectUrl: string,
     @Query('onboarding') onboarding: string,
@@ -240,8 +250,12 @@ export class IntegrationsController {
       ? this._integrationManager.getMigrationTarget(integration)
       : undefined;
 
+    const providerIdentifier = migrateTo || integration;
+    const selectedMetaApp = await this._integrationService.selectMetaApp(
+      org.id, providerIdentifier, metaAppKey, refresh
+    );
     const integrationProvider = this._integrationManager.getSocialIntegration(
-      migrateTo || integration
+      providerIdentifier, selectedMetaApp, org.id
     );
 
     if (integrationProvider.externalUrl && !externalUrl) {
@@ -258,6 +272,7 @@ export class IntegrationsController {
 
       const { codeVerifier, state, url } =
         await integrationProvider.generateAuthUrl(getExternalUrl);
+      await bindMetaOAuth(state, providerIdentifier, org.id, selectedMetaApp);
 
       if (refresh) {
         await ioRedis.set(`refresh:${state}`, refresh, 'EX', 3600);
@@ -367,7 +382,9 @@ export class IntegrationsController {
     }
 
     const integrationProvider = this._integrationManager.getSocialIntegration(
-      getIntegration.providerIdentifier
+      getIntegration.providerIdentifier,
+      getIntegration.metaAppKey,
+      org.id
     );
     if (!integrationProvider) {
       throw new Error('Invalid provider');

@@ -1,3 +1,6 @@
+import { randomUUID } from 'crypto';
+import { isMetaProvider } from '@gitroom/nestjs-libraries/integrations/meta-app.config';
+import { readMetaOAuth } from '@gitroom/nestjs-libraries/integrations/meta-app.oauth';
 import {
   Body,
   Controller,
@@ -60,7 +63,7 @@ export class NoAuthIntegrationsController {
       throw new Error('Integration not allowed');
     }
 
-    const integrationProvider =
+    let integrationProvider =
       this._integrationManager.getSocialIntegration(integration);
 
     const getCodeVerifier = integrationProvider.customFields
@@ -80,6 +83,12 @@ export class NoAuthIntegrationsController {
     }
 
     const org = await this._organizationService.getOrgById(organization);
+    const metaAppKey = await readMetaOAuth(body.state, integration, organization);
+    if (isMetaProvider(integration)) {
+      integrationProvider = this._integrationManager.getSocialIntegration(
+        integration, metaAppKey, organization
+      );
+    }
 
     if (!integrationProvider.customFields) {
       await ioRedis.del(`login:${body.state}`);
@@ -96,6 +105,12 @@ export class NoAuthIntegrationsController {
     const refresh = await ioRedis.get(`refresh:${body.state}`);
     if (refresh) {
       await ioRedis.del(`refresh:${body.state}`);
+      if (isMetaProvider(integration)) {
+        const channel = await this._integrationService.getIntegrationByInternalId(org.id, refresh);
+        if (!channel || channel.providerIdentifier !== integration || channel.inBetweenSteps) {
+          throw new HttpException('Channel not found', 400);
+        }
+      }
     }
 
     const onboarding = await ioRedis.get(`onboarding:${body.state}`);
@@ -120,7 +135,7 @@ export class NoAuthIntegrationsController {
           {
             code: body.code,
             codeVerifier: getCodeVerifier,
-            refresh: body.refresh,
+            refresh: isMetaProvider(integration) ? undefined : body.refresh,
           },
           details ? JSON.parse(details) : undefined
         );
@@ -180,7 +195,8 @@ export class NoAuthIntegrationsController {
           });
         }
 
-        console.log(`Authentication failed for ${integration}:`, err);
+        if (!isMetaProvider(integration)) console.log(`Authentication failed for ${integration}:`, err);
+        else console.log('Meta authentication failed');
         return res({
           error: 'Authentication failed',
           accessToken: '',
@@ -221,6 +237,9 @@ export class NoAuthIntegrationsController {
       throw new HttpException('', 412);
     }
 
+    if (refresh && isMetaProvider(integration) && String(id) !== String(refresh)) {
+      throw new NotEnoughScopes('The selected Meta app did not return the same account');
+    }
     if (refresh && String(id) !== String(refresh)) {
       // A reconnect that returns a different id is either the wrong account or
       // a channel migrating to another provider (MIGRATE_PROVIDERS) - the two
@@ -253,14 +272,15 @@ export class NoAuthIntegrationsController {
         validName.trim(),
         picture,
         'social',
-        String(id),
+        isMetaProvider(integration) && !refresh && integrationProvider.isBetweenSteps
+          ? `meta-pending-${randomUUID()}` : String(id),
         integration,
         accessToken,
         refreshToken,
         expiresIn,
         username,
         refresh ? false : integrationProvider.isBetweenSteps,
-        body.refresh,
+        isMetaProvider(integration) ? refresh || undefined : body.refresh,
         +body.timezone,
         details
           ? AuthService.fixedEncryption(details)
@@ -272,8 +292,13 @@ export class NoAuthIntegrationsController {
           ? AuthService.fixedEncryption(
               Buffer.from(body.code, 'base64').toString()
             )
-          : undefined
+          : undefined,
+        isMetaProvider(integration) ? metaAppKey : undefined
       );
+
+    if (isMetaProvider(integration) && !refresh && integrationProvider.isBetweenSteps) {
+      await ioRedis.set(`metaPending:${body.state}`, createUpdate.id, 'EX', 3600);
+    }
 
     this._refreshIntegrationService
       .startRefreshWorkflow(org.id, createUpdate.id, integrationProvider)
@@ -296,6 +321,9 @@ export class NoAuthIntegrationsController {
         if (fetchMethod) {
           // @ts-ignore - dynamic method call
           pages = await integrationProvider[fetchMethod](accessToken);
+          if (isMetaProvider(integration)) {
+            pages = pages.map(({ access_token, ...page }) => page);
+          }
         }
       } catch (err) {
         console.log('Failed to fetch pages:', err);
@@ -367,7 +395,17 @@ export class NoAuthIntegrationsController {
 
     const org = await this._organizationService.getOrgById(organization);
 
-    return this._integrationService.saveProviderPage(org.id, id, body);
+    const pending = await this._integrationService.getIntegrationById(org.id, id);
+    if (pending && isMetaProvider(pending.providerIdentifier)) {
+      if ((await ioRedis.get(`metaPending:${body.state}`)) !== id) {
+        throw new HttpException('Invalid Meta account selection state', 400);
+      }
+    }
+    const result = await this._integrationService.saveProviderPage(org.id, id, body);
+    if (pending && isMetaProvider(pending.providerIdentifier)) {
+      await ioRedis.del(`metaPending:${body.state}`);
+    }
+    return result;
   }
 
   // The page of a connect link (POST /public/v1/integrations/connect), the
