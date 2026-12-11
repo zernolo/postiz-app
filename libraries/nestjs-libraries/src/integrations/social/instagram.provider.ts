@@ -484,7 +484,10 @@ export class InstagramProvider
           `${process.env.FRONTEND_URL}/integrations/social/instagram`
         )}` +
         `&state=${state}` +
-        `&scope=${encodeURIComponent(this.scopes.join(','))}`,
+        (process.env.INSTAGRAM_CONFIG_ID
+          ? `&config_id=${encodeURIComponent(process.env.INSTAGRAM_CONFIG_ID)}` +
+            `&response_type=code&override_default_response_type=true`
+          : `&scope=${encodeURIComponent(this.scopes.join(','))}`),
       codeVerifier: makeSecureId(10),
       state,
     };
@@ -525,10 +528,16 @@ export class InstagramProvider
       )
     ).json();
 
-    const permissions = data
-      .filter((d: any) => d.status === 'granted')
-      .map((p: any) => p.permission);
-    this.checkScopes(this.scopes, permissions);
+    if (!process.env.INSTAGRAM_CONFIG_ID) {
+      const permissions = (data || [])
+        .filter((d: any) => d.status === 'granted')
+        .map((p: any) => p.permission);
+      this.checkScopes(this.scopes, permissions);
+    } else {
+      // Unified Login: the configuration defines the granted permissions.
+      // Actual Instagram resource access must be checked during discovery.
+      console.log('Instagram Unified Login: legacy scope check skipped');
+    }
 
     const { id, name, picture } = await (
       await fetch(
@@ -624,12 +633,69 @@ export class InstagramProvider
         })
     );
 
-    return onlyConnectedAccounts.map((p: any) => ({
+    const connected = onlyConnectedAccounts.map((p: any) => ({
       pageId: p.pageId,
       id: p.id,
       name: p.name,
       picture: { data: { url: p.profile_picture_url } },
     }));
+
+    if (!process.env.INSTAGRAM_CONFIG_ID) {
+      return connected;
+    }
+
+    const assignedResponse = await fetch(
+      `https://graph.facebook.com/${META_GRAPH_API_VERSION}/me/assigned_instagram_accounts?limit=100`,
+      { headers: { Authorization: `Bearer ${accessToken}` } }
+    );
+    const assigned = await assignedResponse.json();
+
+    console.log('Unified Login Instagram discovery:', JSON.stringify({
+      status: assignedResponse.status,
+      count: assigned.data?.length ?? 0,
+      error: assigned.error?.message,
+    }));
+
+    if (!assignedResponse.ok) {
+      throw new Error(
+        'Unified Login Instagram discovery failed: ' +
+          (assigned.error?.message || assignedResponse.status)
+      );
+    }
+
+    for (const account of assigned.data || []) {
+      if (connected.some((p) => p.id === account.id)) {
+        continue;
+      }
+
+      const response = await fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${account.id}?fields=id,username,name,profile_picture_url`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+
+      const profile = await response.json();
+
+      if (!response.ok) {
+        console.warn('Instagram profile lookup failed:', {
+          id: account.id,
+          status: response.status,
+          error: profile.error?.message,
+        });
+      }
+
+      connected.push({
+        pageId: '',
+        id: account.id,
+        name: profile.username
+          ? `@${profile.username}`
+          : profile.name || account.username || account.name || account.id,
+        picture: {
+          data: { url: profile.profile_picture_url || '' },
+        },
+      });
+    }
+
+    return connected;
   }
 
   async fetchPageInformation(
@@ -637,6 +703,32 @@ export class InstagramProvider
     data: { pageId: string; id: string }
   ) {
     const [accessToken, userToken] = token.split('___');
+
+    // Unified Login: Instagram account without an associated Facebook page.
+    if (process.env.INSTAGRAM_CONFIG_ID && !data.pageId) {
+      const response = await fetch(
+        `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${data.id}?fields=id,username,name,profile_picture_url`,
+        { headers: { Authorization: `Bearer ${accessToken}` } }
+      );
+
+      const account = await response.json();
+
+      if (!response.ok || !account.id) {
+        throw new Error(
+          'Unable to retrieve Unified Login Instagram account: ' +
+          (account.error?.message || response.status)
+        );
+      }
+
+      return {
+        id: account.id,
+        name: account.name || account.username || account.id,
+        picture: account.profile_picture_url || '',
+        username: account.username || '',
+        access_token: accessToken + '___' + accessToken,
+      };
+    }
+
     const { access_token, ...all } = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${data.pageId}?fields=access_token,name,picture.type(large)&access_token=${accessToken}`
