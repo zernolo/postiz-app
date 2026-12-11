@@ -1,3 +1,5 @@
+import { bindMetaOAuth } from '../../../integrations/meta-app.oauth';
+import { isMetaProvider, resolveMetaApp, LEGACY_META_APP } from '../../../integrations/meta-app.config';
 import {
   forwardRef,
   HttpException,
@@ -118,7 +120,8 @@ export class IntegrationService {
     isBetweenSteps = false,
     refresh?: string,
     timezone?: number,
-    customInstanceDetails?: string
+    customInstanceDetails?: string,
+    metaAppKey?: string | null
   ) {
     const uploadedPicture = picture
       ? picture?.indexOf('imagedelivery.net') > -1
@@ -145,7 +148,8 @@ export class IntegrationService {
       isBetweenSteps,
       refresh,
       timezone,
-      customInstanceDetails
+      customInstanceDetails,
+      metaAppKey
     );
   }
 
@@ -422,6 +426,26 @@ export class IntegrationService {
     return this._integrationRepository.checkForDeletedOnceAndUpdate(org, page);
   }
 
+  async selectMetaApp(
+    org: string, provider: string, requestedKey?: string, refreshInternalId?: string
+  ): Promise<string | undefined> {
+    if (!isMetaProvider(provider)) {
+      if (requestedKey !== undefined) throw new HttpException('Invalid Meta provider', HttpStatus.BAD_REQUEST);
+      return undefined;
+    }
+    const existing = refreshInternalId
+      ? await this.getIntegrationByInternalId(org, refreshInternalId)
+      : undefined;
+    if (refreshInternalId && (!existing || existing.providerIdentifier !== provider || existing.inBetweenSteps)) {
+      throw new HttpException('Channel not found', HttpStatus.BAD_REQUEST);
+    }
+    const key = requestedKey ?? existing?.metaAppKey ?? LEGACY_META_APP;
+    try { resolveMetaApp(key, org); } catch {
+      throw new HttpException('Meta application is not available', HttpStatus.BAD_REQUEST);
+    }
+    return key;
+  }
+
   async saveProviderPage(org: string, id: string, data: any) {
     const getIntegration = await this._integrationRepository.getIntegrationById(
       org,
@@ -435,7 +459,9 @@ export class IntegrationService {
     }
 
     const provider = this._integrationManager.getSocialIntegration(
-      getIntegration.providerIdentifier
+      getIntegration.providerIdentifier,
+      getIntegration.metaAppKey,
+      org
     );
 
     if (!provider.fetchPageInformation) {
@@ -445,6 +471,17 @@ export class IntegrationService {
       );
     }
 
+    if (isMetaProvider(getIntegration.providerIdentifier)) {
+      const requestedId = getIntegration.providerIdentifier === 'instagram' ? data?.id : data?.page;
+      const available = await (provider as any).pages(getIntegration.token);
+      const selected = available.find((page: any) => String(page.id) === String(requestedId));
+      if (!selected) {
+        throw new HttpException('Account not available in the authorized accounts', HttpStatus.BAD_REQUEST);
+      }
+      data = getIntegration.providerIdentifier === 'instagram'
+        ? { id: selected.id, pageId: selected.pageId }
+        : { page: selected.id };
+    }
     const getIntegrationInformation = await provider.fetchPageInformation(
       getIntegration.token,
       data
@@ -462,6 +499,7 @@ export class IntegrationService {
       inBetweenSteps: false,
       token: getIntegrationInformation.access_token,
       profile: getIntegrationInformation.username,
+      metaAppKey: getIntegration.metaAppKey,
     });
 
     return { success: true };
@@ -474,7 +512,8 @@ export class IntegrationService {
   async createConnectLink(
     org: string,
     integration: string,
-    redirectUrl?: string
+    redirectUrl?: string,
+    metaAppKey?: string
   ) {
     if (
       !this._integrationManager
@@ -496,12 +535,19 @@ export class IntegrationService {
       );
     }
 
+    if (metaAppKey !== undefined) {
+      if (!isMetaProvider(integration)) throw new HttpException('Invalid Meta provider', HttpStatus.BAD_REQUEST);
+      try { resolveMetaApp(metaAppKey, org); } catch {
+        throw new HttpException('Meta application is not available', HttpStatus.BAD_REQUEST);
+      }
+    }
     const token = randomBytes(32).toString('hex');
     await ioRedis.set(
       `connectLink:${token}`,
       JSON.stringify({
         org,
         integration,
+        metaAppKey,
         redirectUrl,
         redirectTo: redirectUrl
           ? this.connectLinkRedirectHost(redirectUrl)
@@ -540,6 +586,7 @@ export class IntegrationService {
     ) as {
       org: string;
       integration: string;
+      metaAppKey?: string;
       redirectUrl?: string;
       redirectTo?: string;
     } | null;
@@ -572,11 +619,12 @@ export class IntegrationService {
   // dashboard, the platform sends them back to /integrations/social/:provider.
   // The link stays valid until it expires, so they can come back and try again
   async startConnectLink(token: string) {
-    const { org, integration, redirectUrl } = await this.loadConnectLink(token);
-    const provider = this._integrationManager.getSocialIntegration(integration);
+    const { org, integration, redirectUrl, metaAppKey } = await this.loadConnectLink(token);
+    const provider = this._integrationManager.getSocialIntegration(integration, metaAppKey, org);
 
     try {
       const { codeVerifier, state, url } = await provider.generateAuthUrl();
+      await bindMetaOAuth(state, integration, org, metaAppKey);
 
       await ioRedis.set(`organization:${state}`, org, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);
