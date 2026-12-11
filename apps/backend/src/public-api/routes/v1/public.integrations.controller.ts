@@ -434,7 +434,8 @@ export class PublicIntegrationsController {
         org.id,
         body.integration,
         body.redirectUrl,
-        body.metaAppKey
+        body.metaAppKey,
+        body.integrationId
       );
     } catch (err) {
       // Refused integrations keep this route's { msg } error shape

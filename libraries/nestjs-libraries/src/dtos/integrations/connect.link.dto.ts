@@ -1,4 +1,4 @@
-import { IsDefined, IsIn, IsOptional, IsUrl, Matches } from 'class-validator';
+import { IsDefined, IsIn, IsOptional, IsUrl, Matches, IsString, MinLength, MaxLength } from 'class-validator';
 import {
   allProviders,
   EmptySettings,
@@ -25,4 +25,10 @@ export class ConnectLinkDto {
   @IsOptional()
   @Matches(/^[a-z][a-z0-9-]{0,62}$/)
   metaAppKey?: string;
+
+  @IsOptional()
+  @IsString()
+  @MinLength(1)
+  @MaxLength(128)
+  integrationId?: string;
 }

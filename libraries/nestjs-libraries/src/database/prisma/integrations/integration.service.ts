@@ -537,7 +537,8 @@ export class IntegrationService {
     org: string,
     integration: string,
     redirectUrl?: string,
-    metaAppKey?: string
+    metaAppKey?: string,
+    integrationId?: string
   ) {
     if (
       !this._integrationManager
@@ -559,11 +560,18 @@ export class IntegrationService {
       );
     }
 
-    if (metaAppKey !== undefined) {
-      if (!isMetaProvider(integration)) throw new HttpException('Invalid Meta provider', HttpStatus.BAD_REQUEST);
-      try { resolveMetaApp(metaAppKey, org); } catch {
-        throw new HttpException('Meta application is not available', HttpStatus.BAD_REQUEST);
+    if (integrationId !== undefined) {
+      if (!isMetaProvider(integration)) {
+        throw new HttpException('Reconnect links are supported only for Meta profiles', HttpStatus.BAD_REQUEST);
       }
+      const existing = await this.getIntegrationById(org, integrationId);
+      if (!existing || existing.deletedAt || existing.inBetweenSteps ||
+          existing.providerIdentifier !== integration) {
+        throw new HttpException('Channel not found', HttpStatus.NOT_FOUND);
+      }
+      metaAppKey = await this.selectMetaApp(org, integration, metaAppKey, existing.internalId);
+    } else {
+      metaAppKey = await this.selectMetaApp(org, integration, metaAppKey);
     }
     const token = randomBytes(32).toString('hex');
     await ioRedis.set(
@@ -572,6 +580,7 @@ export class IntegrationService {
         org,
         integration,
         metaAppKey,
+        integrationId,
         redirectUrl,
         redirectTo: redirectUrl
           ? this.connectLinkRedirectHost(redirectUrl)
@@ -611,6 +620,7 @@ export class IntegrationService {
       org: string;
       integration: string;
       metaAppKey?: string;
+      integrationId?: string;
       redirectUrl?: string;
       redirectTo?: string;
     } | null;
@@ -630,11 +640,18 @@ export class IntegrationService {
 
   // What the page shows: the platform, and where the person ends up afterwards
   async getConnectLink(token: string) {
-    const { integration, redirectTo } = await this.loadConnectLink(token);
+    const { org, integration, redirectTo, integrationId, metaAppKey } = await this.loadConnectLink(token);
     const provider = this._integrationManager.getSocialIntegration(integration);
+    const existing = integrationId ? await this.getIntegrationById(org, integrationId) : undefined;
+    if (integrationId && (!existing || existing.deletedAt || existing.inBetweenSteps ||
+        existing.providerIdentifier !== integration)) {
+      throw new HttpException('Channel not found', HttpStatus.NOT_FOUND);
+    }
     return {
       identifier: provider.identifier,
       name: provider.name,
+      ...(existing ? { reconnect: true, channelName: existing.customName || existing.name } : {}),
+      ...(metaAppKey ? { metaAppKey } : {}),
       ...(redirectTo ? { redirectTo } : {}),
     };
   }
@@ -643,12 +660,19 @@ export class IntegrationService {
   // dashboard, the platform sends them back to /integrations/social/:provider.
   // The link stays valid until it expires, so they can come back and try again
   async startConnectLink(token: string) {
-    const { org, integration, redirectUrl, metaAppKey } = await this.loadConnectLink(token);
-    const provider = this._integrationManager.getSocialIntegration(integration, metaAppKey, org);
+    const { org, integration, redirectUrl, metaAppKey, integrationId } = await this.loadConnectLink(token);
+    const existing = integrationId ? await this.getIntegrationById(org, integrationId) : undefined;
+    if (integrationId && (!existing || existing.deletedAt || existing.inBetweenSteps ||
+        existing.providerIdentifier !== integration || !isMetaProvider(integration))) {
+      throw new HttpException('Channel not found', HttpStatus.NOT_FOUND);
+    }
+    const selectedMetaApp = await this.selectMetaApp(org, integration, metaAppKey, existing?.internalId);
+    const provider = this._integrationManager.getSocialIntegration(integration, selectedMetaApp, org);
 
     try {
       const { codeVerifier, state, url } = await provider.generateAuthUrl();
-      await bindMetaOAuth(state, integration, org, metaAppKey);
+      await bindMetaOAuth(state, integration, org, selectedMetaApp);
+      if (existing) await ioRedis.set(`refresh:${state}`, existing.internalId, 'EX', 3600);
 
       await ioRedis.set(`organization:${state}`, org, 'EX', 3600);
       await ioRedis.set(`login:${state}`, codeVerifier, 'EX', 3600);

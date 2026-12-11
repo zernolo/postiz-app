@@ -12,6 +12,9 @@ interface ConnectLinkDetails {
   identifier: string;
   name: string;
   redirectTo?: string;
+  reconnect?: boolean;
+  channelName?: string;
+  metaAppKey?: string;
 }
 
 const useConnectLink = (token: string) => {
@@ -185,13 +188,20 @@ export const ConnectLink: FC<{ token: string }> = ({ token }) => {
 
           <div className="p-[32px] flex flex-col gap-[24px]">
             <h1 className="text-[24px] leading-[32px] font-semibold text-center">
-              {t(
+              {data.reconnect ? t('meta_reconnect_link_title', 'Reconnect an existing channel') : t(
                 'connect_link_title',
                 'Postiz wants to connect to your {{platform}}',
                 values
               )}
             </h1>
 
+            {data.reconnect && (
+              <div className="text-center text-[14px]">
+                <strong>{data.channelName}</strong>
+                <div>{t('meta_application', 'Meta application')}: {data.metaAppKey}</div>
+                <p className="mt-[8px]">{t('meta_reconnect_same_account', 'Authorize the same account. Existing posts and settings are kept; credentials change only after a successful authorization.')}</p>
+              </div>
+            )}
             <div className="border border-[#2A2929] rounded-[12px] p-[16px] flex flex-col gap-[14px] text-[14px]">
               <Row
                 icon={
