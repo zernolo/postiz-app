@@ -1,3 +1,4 @@
+import { MetaAppConfig } from '../meta-app.config';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -30,6 +31,13 @@ export const META_GRAPH_API_VERSION = 'v25.0';
   "Facebook posts can be text only, or include photos or a video. If it's a story, it must have at least one attachment (photo or video), and each media is published as a separate story. Video posts (not stories) can carry an optional title."
 )
 export class FacebookProvider extends SocialAbstract implements SocialProvider {
+  constructor(private readonly metaApp?: MetaAppConfig) {
+    super();
+  }
+
+  private get metaAppId() { return this.metaApp ? this.metaApp.appId : process.env.FACEBOOK_APP_ID; }
+  private get metaAppSecret() { return this.metaApp ? this.metaApp.appSecret : process.env.FACEBOOK_APP_SECRET; }
+
   identifier = 'facebook';
   name = 'Facebook Page';
   isBetweenSteps = true;
@@ -304,7 +312,7 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     return {
       url:
         `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth` +
-        `?client_id=${process.env.FACEBOOK_APP_ID}` +
+        `?client_id=${this.metaAppId}` +
         `&redirect_uri=${encodeURIComponent(
           `${process.env.FRONTEND_URL}/integrations/social/facebook`
         )}` +
@@ -341,13 +349,13 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
     const getAccessToken = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
-          `?client_id=${process.env.FACEBOOK_APP_ID}` +
+          `?client_id=${this.metaAppId}` +
           `&redirect_uri=${encodeURIComponent(
             `${process.env.FRONTEND_URL}/integrations/social/facebook${
               params.refresh ? `?refresh=${params.refresh}` : ''
             }`
           )}` +
-          `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
+          `&client_secret=${this.metaAppSecret}` +
           `&code=${params.code}`
       )
     ).json();
@@ -356,8 +364,8 @@ export class FacebookProvider extends SocialAbstract implements SocialProvider {
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           '?grant_type=fb_exchange_token' +
-          `&client_id=${process.env.FACEBOOK_APP_ID}` +
-          `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
+          `&client_id=${this.metaAppId}` +
+          `&client_secret=${this.metaAppSecret}` +
           `&fb_exchange_token=${getAccessToken.access_token}&fields=access_token,expires_in`
       )
     ).json();

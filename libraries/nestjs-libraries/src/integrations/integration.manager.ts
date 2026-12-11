@@ -1,3 +1,4 @@
+import { isMetaProvider, resolveMetaApp } from './meta-app.config';
 import 'reflect-metadata';
 
 import { Injectable } from '@nestjs/common';
@@ -258,7 +259,17 @@ export class IntegrationManager {
       )
       .map((p) => p.identifier);
   }
-  getSocialIntegration(integration: string): SocialProvider {
+  getSocialIntegration(
+    integration: string, metaAppKey?: string | null, organizationId?: string
+  ): SocialProvider {
+    if (isMetaProvider(integration)) {
+      const app = resolveMetaApp(metaAppKey, organizationId);
+      // Separate instances prevent concurrent OAuth requests sharing credentials.
+      if (app) return integration === 'instagram'
+        ? new InstagramProvider(app) : new FacebookProvider(app);
+    } else if (metaAppKey != null) {
+      throw new Error('Invalid Meta provider');
+    }
     return socialIntegrationList.find((i) => i.identifier === integration)!;
   }
 }

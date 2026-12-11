@@ -1,3 +1,4 @@
+import { MetaAppConfig } from '../meta-app.config';
 import {
   AnalyticsData,
   AuthTokenDetails,
@@ -30,6 +31,14 @@ export class InstagramProvider
   extends SocialAbstract
   implements SocialProvider
 {
+  constructor(private readonly metaApp?: MetaAppConfig) {
+    super();
+  }
+
+  private get metaAppId() { return this.metaApp ? this.metaApp.appId : process.env.FACEBOOK_APP_ID; }
+  private get metaAppSecret() { return this.metaApp ? this.metaApp.appSecret : process.env.FACEBOOK_APP_SECRET; }
+  private get instagramConfigId() { return this.metaApp ? this.metaApp.instagramConfigId : process.env.INSTAGRAM_CONFIG_ID; }
+
   identifier = 'instagram';
   name = 'Instagram\n(Facebook Business)';
   isBetweenSteps = true;
@@ -460,9 +469,12 @@ export class InstagramProvider
       (p) => p.id === requiredId
     );
 
+    if (!findPage) {
+      throw new Error('Instagram account not found in the authorized accounts');
+    }
     const information = await this.fetchPageInformation(accessToken, {
       id: requiredId,
-      pageId: findPage?.pageId!,
+      pageId: findPage.pageId,
     });
 
     return {
@@ -479,13 +491,13 @@ export class InstagramProvider
     return {
       url:
         `https://www.facebook.com/${META_GRAPH_API_VERSION}/dialog/oauth` +
-        `?client_id=${process.env.FACEBOOK_APP_ID}` +
+        `?client_id=${this.metaAppId}` +
         `&redirect_uri=${encodeURIComponent(
           `${process.env.FRONTEND_URL}/integrations/social/instagram`
         )}` +
         `&state=${state}` +
-        (process.env.INSTAGRAM_CONFIG_ID
-          ? `&config_id=${encodeURIComponent(process.env.INSTAGRAM_CONFIG_ID)}` +
+        (this.instagramConfigId
+          ? `&config_id=${encodeURIComponent(this.instagramConfigId)}` +
             `&response_type=code&override_default_response_type=true`
           : `&scope=${encodeURIComponent(this.scopes.join(','))}`),
       codeVerifier: makeSecureId(10),
@@ -501,13 +513,13 @@ export class InstagramProvider
     const getAccessToken = await (
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
-          `?client_id=${process.env.FACEBOOK_APP_ID}` +
+          `?client_id=${this.metaAppId}` +
           `&redirect_uri=${encodeURIComponent(
             `${process.env.FRONTEND_URL}/integrations/social/instagram${
               params.refresh ? `?refresh=${params.refresh}` : ''
             }`
           )}` +
-          `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
+          `&client_secret=${this.metaAppSecret}` +
           `&code=${params.code}`
       )
     ).json();
@@ -516,8 +528,8 @@ export class InstagramProvider
       await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/oauth/access_token` +
           '?grant_type=fb_exchange_token' +
-          `&client_id=${process.env.FACEBOOK_APP_ID}` +
-          `&client_secret=${process.env.FACEBOOK_APP_SECRET}` +
+          `&client_id=${this.metaAppId}` +
+          `&client_secret=${this.metaAppSecret}` +
           `&fb_exchange_token=${getAccessToken.access_token}`
       )
     ).json();
@@ -528,7 +540,7 @@ export class InstagramProvider
       )
     ).json();
 
-    if (!process.env.INSTAGRAM_CONFIG_ID) {
+    if (!this.instagramConfigId) {
       const permissions = (data || [])
         .filter((d: any) => d.status === 'granted')
         .map((p: any) => p.permission);
@@ -640,7 +652,7 @@ export class InstagramProvider
       picture: { data: { url: p.profile_picture_url } },
     }));
 
-    if (!process.env.INSTAGRAM_CONFIG_ID) {
+    if (!this.instagramConfigId) {
       return connected;
     }
 
@@ -675,12 +687,13 @@ export class InstagramProvider
 
       const profile = await response.json();
 
-      if (!response.ok) {
+      if (!response.ok || String(profile.id) !== String(account.id)) {
         console.warn('Instagram profile lookup failed:', {
           id: account.id,
           status: response.status,
           error: profile.error?.message,
         });
+        continue;
       }
 
       connected.push({
@@ -705,7 +718,7 @@ export class InstagramProvider
     const [accessToken, userToken] = token.split('___');
 
     // Unified Login: Instagram account without an associated Facebook page.
-    if (process.env.INSTAGRAM_CONFIG_ID && !data.pageId) {
+    if (this.instagramConfigId && !data.pageId) {
       const response = await fetch(
         `https://graph.facebook.com/${META_GRAPH_API_VERSION}/${data.id}?fields=id,username,name,profile_picture_url`,
         { headers: { Authorization: `Bearer ${accessToken}` } }
