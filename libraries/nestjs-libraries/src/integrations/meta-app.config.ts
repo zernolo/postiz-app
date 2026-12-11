@@ -64,3 +64,10 @@ export function resolveMetaApp(
   if (!app) throw new Error('Meta application is not available');
   return app;
 }
+
+
+// A reconnect may not silently change the target social account.
+export function sameMetaAccount(expected?: string | null, actual?: string | null) {
+  return typeof expected === 'string' && expected.length > 0 &&
+    typeof actual === 'string' && actual.length > 0 && expected === actual;
+}

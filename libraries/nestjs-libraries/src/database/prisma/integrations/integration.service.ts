@@ -1,5 +1,5 @@
 import { bindMetaOAuth } from '../../../integrations/meta-app.oauth';
-import { isMetaProvider, resolveMetaApp, LEGACY_META_APP } from '../../../integrations/meta-app.config';
+import { isMetaProvider, resolveMetaApp, LEGACY_META_APP, sameMetaAccount } from '../../../integrations/meta-app.config';
 import {
   forwardRef,
   HttpException,
@@ -498,7 +498,7 @@ export class IntegrationService {
     if (isMeta) {
       const expectedId = getIntegration.providerIdentifier === 'instagram' ? data.id : data.page;
       if (!getIntegrationInformation.id ||
-          String(getIntegrationInformation.id) !== String(expectedId) ||
+          !sameMetaAccount(String(expectedId), String(getIntegrationInformation.id)) ||
           !getIntegrationInformation.access_token) {
         throw new HttpException('Meta did not return the authorized account and token', HttpStatus.BAD_REQUEST);
       }

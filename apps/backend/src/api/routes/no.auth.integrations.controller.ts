@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto';
-import { isMetaProvider } from '@gitroom/nestjs-libraries/integrations/meta-app.config';
+import { isMetaProvider, sameMetaAccount } from '@gitroom/nestjs-libraries/integrations/meta-app.config';
 import { readMetaOAuth } from '@gitroom/nestjs-libraries/integrations/meta-app.oauth';
 import {
   Body,
@@ -252,7 +252,7 @@ export class NoAuthIntegrationsController {
     if (isMetaProvider(integration) && (!accessToken || !refreshToken || !metaRootId)) {
       throw new NotEnoughScopes('Meta did not return valid credentials');
     }
-    if (refresh && isMetaProvider(integration) && String(id) !== String(refresh)) {
+    if (refresh && isMetaProvider(integration) && !sameMetaAccount(String(refresh), String(id))) {
       throw new NotEnoughScopes('The selected Meta app did not return the same account');
     }
     if (refresh && String(id) !== String(refresh)) {
