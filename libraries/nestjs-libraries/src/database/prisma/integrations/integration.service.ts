@@ -121,7 +121,8 @@ export class IntegrationService {
     refresh?: string,
     timezone?: number,
     customInstanceDetails?: string,
-    metaAppKey?: string | null
+    metaAppKey?: string | null,
+    metaRootId?: string
   ) {
     const uploadedPicture = picture
       ? picture?.indexOf('imagedelivery.net') > -1
@@ -149,7 +150,8 @@ export class IntegrationService {
       refresh,
       timezone,
       customInstanceDetails,
-      metaAppKey
+      metaAppKey,
+      metaRootId
     );
   }
 
@@ -351,7 +353,9 @@ export class IntegrationService {
     const integrations = await this._integrationRepository.needsToBeRefreshed();
     for (const integration of integrations) {
       const provider = this._integrationManager.getSocialIntegration(
-        integration.providerIdentifier
+        integration.providerIdentifier,
+        integration.metaAppKey,
+        integration.organizationId
       );
 
       const data = await this.refreshToken(provider, integration.refreshToken!);
@@ -471,8 +475,12 @@ export class IntegrationService {
       );
     }
 
-    if (isMetaProvider(getIntegration.providerIdentifier)) {
+    const isMeta = isMetaProvider(getIntegration.providerIdentifier);
+    if (isMeta) {
       const requestedId = getIntegration.providerIdentifier === 'instagram' ? data?.id : data?.page;
+      if (typeof requestedId !== 'string' || !requestedId) {
+        throw new HttpException('Invalid social account ID', HttpStatus.BAD_REQUEST);
+      }
       const available = await (provider as any).pages(getIntegration.token);
       const selected = available.find((page: any) => String(page.id) === String(requestedId));
       if (!selected) {
@@ -487,6 +495,19 @@ export class IntegrationService {
       data
     );
 
+    if (isMeta) {
+      const expectedId = getIntegration.providerIdentifier === 'instagram' ? data.id : data.page;
+      if (!getIntegrationInformation.id ||
+          String(getIntegrationInformation.id) !== String(expectedId) ||
+          !getIntegrationInformation.access_token) {
+        throw new HttpException('Meta did not return the authorized account and token', HttpStatus.BAD_REQUEST);
+      }
+      const existing = await this.getIntegrationByInternalId(org, String(expectedId));
+      if (existing && existing.providerIdentifier !== getIntegration.providerIdentifier) {
+        throw new HttpException('Account ID belongs to another provider', HttpStatus.CONFLICT);
+      }
+    }
+
     await this.checkForDeletedOnceAndUpdate(
       org,
       String(getIntegrationInformation.id)
@@ -499,7 +520,10 @@ export class IntegrationService {
       inBetweenSteps: false,
       token: getIntegrationInformation.access_token,
       profile: getIntegrationInformation.username,
-      metaAppKey: getIntegration.metaAppKey,
+      ...(isMetaProvider(getIntegration.providerIdentifier)
+        ? { metaAppKey: getIntegration.metaAppKey ?? LEGACY_META_APP,
+            providerIdentifier: getIntegration.providerIdentifier }
+        : {}),
     });
 
     return { success: true };

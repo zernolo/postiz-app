@@ -19,7 +19,9 @@ export class RefreshIntegrationService {
   ) {}
   async refresh(integration: Integration, cause = ''): Promise<false | AuthTokenDetails> {
     const socialProvider = this._integrationManager.getSocialIntegration(
-      integration.providerIdentifier
+      integration.providerIdentifier,
+      integration.metaAppKey,
+      integration.organizationId
     );
 
     const refresh = await this.refreshProcess(integration, socialProvider, cause);

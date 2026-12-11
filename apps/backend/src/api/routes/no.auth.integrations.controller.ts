@@ -118,6 +118,7 @@ export class NoAuthIntegrationsController {
       await ioRedis.del(`onboarding:${body.state}`);
     }
 
+    let metaRootId: string | undefined;
     const {
       error,
       accessToken,
@@ -152,6 +153,17 @@ export class NoAuthIntegrationsController {
           });
         }
 
+        if (isMetaProvider(integration)) {
+          if (!auth.id || !auth.accessToken || !auth.refreshToken) {
+            return res({
+              error: 'Meta did not return valid credentials',
+              accessToken: '', id: '', name: '', picture: '', username: '',
+              additionalSettings: [],
+            });
+          }
+          metaRootId = String(auth.id);
+        }
+
         if (refresh && integrationProvider.reConnect) {
           console.log('reconnect');
           try {
@@ -170,7 +182,7 @@ export class NoAuthIntegrationsController {
             });
           } catch (err: any) {
             return res({
-              error: err.message,
+              error: isMetaProvider(integration) ? 'Meta could not authorize the same account with the selected application' : err.message,
               accessToken: '',
               id: '',
               name: '',
@@ -237,6 +249,9 @@ export class NoAuthIntegrationsController {
       throw new HttpException('', 412);
     }
 
+    if (isMetaProvider(integration) && (!accessToken || !refreshToken || !metaRootId)) {
+      throw new NotEnoughScopes('Meta did not return valid credentials');
+    }
     if (refresh && isMetaProvider(integration) && String(id) !== String(refresh)) {
       throw new NotEnoughScopes('The selected Meta app did not return the same account');
     }
@@ -293,7 +308,8 @@ export class NoAuthIntegrationsController {
               Buffer.from(body.code, 'base64').toString()
             )
           : undefined,
-        isMetaProvider(integration) ? metaAppKey : undefined
+        isMetaProvider(integration) ? metaAppKey : undefined,
+        metaRootId
       );
 
     if (isMetaProvider(integration) && !refresh && integrationProvider.isBetweenSteps) {

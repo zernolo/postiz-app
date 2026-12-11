@@ -205,6 +205,10 @@ export class IntegrationRepository {
       },
     });
 
+    if (existing && params.metaAppKey != null && existing.providerIdentifier !== params.providerIdentifier) {
+      throw new Error('Social account ID belongs to another provider');
+    }
+
     // The page was picked through a fresh login: the row that keeps living
     // must also take that login's identity and refresh token, otherwise the
     // next refresh runs as the old identity and cannot find the page.
@@ -371,7 +375,8 @@ export class IntegrationRepository {
     refresh?: string,
     timezone?: number,
     customInstanceDetails?: string,
-    metaAppKey?: string | null
+    metaAppKey?: string | null,
+    metaRootId?: string
   ) {
     token = await this._encryptionService.encrypt(token);
     refreshToken = await this._encryptionService.encrypt(refreshToken);
@@ -407,7 +412,7 @@ export class IntegrationRepository {
         ...postTimes,
         organizationId: org,
         refreshNeeded: false,
-        rootInternalId: internalId,
+        rootInternalId: metaRootId ?? internalId,
         ...(customInstanceDetails ? { customInstanceDetails } : {}),
         ...(metaAppKey !== undefined ? { metaAppKey } : {}),
         additionalSettings: additionalSettings
@@ -420,6 +425,7 @@ export class IntegrationRepository {
           : {}),
         ...(customInstanceDetails ? { customInstanceDetails } : {}),
         ...(metaAppKey !== undefined ? { metaAppKey } : {}),
+        ...(metaRootId !== undefined ? { rootInternalId: metaRootId } : {}),
         type: type as any,
         ...(!refresh
           ? {
