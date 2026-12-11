@@ -1,3 +1,4 @@
+import { isMetaProvider, listMetaApps, LEGACY_META_APP } from '@gitroom/nestjs-libraries/integrations/meta-app.config';
 import {
   AgentToolInterface,
 } from '@gitroom/nestjs-libraries/chat/agent.tool.interface';
@@ -34,12 +35,14 @@ export class IntegrationListTool implements AgentToolInterface {
         },
       },
       outputSchema: z.object({
+        metaApps: z.array(z.object({ key: z.string(), name: z.string() })).optional(),
         output: z.array(
           z.object({
             id: z.string(),
             name: z.string(),
             picture: z.string(),
             platform: z.string(),
+            metaAppKey: z.string().optional(),
           })
         ),
       }),
@@ -50,6 +53,7 @@ export class IntegrationListTool implements AgentToolInterface {
         ).id;
 
         return {
+          metaApps: listMetaApps(organizationId),
           output: (
             await this._integrationService.getIntegrationsList(organizationId)
           )
@@ -60,6 +64,7 @@ export class IntegrationListTool implements AgentToolInterface {
               disabled: p.disabled,
               picture: p.picture || '/no-picture.jpg',
               platform: p.providerIdentifier,
+              ...(isMetaProvider(p.providerIdentifier) ? { metaAppKey: p.metaAppKey ?? LEGACY_META_APP } : {}),
               display: p.profile,
               type: p.type,
               customer: p.customer

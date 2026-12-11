@@ -1,3 +1,5 @@
+import { bindMetaOAuth } from '@gitroom/nestjs-libraries/integrations/meta-app.oauth';
+import { isMetaProvider, listMetaApps, LEGACY_META_APP } from '@gitroom/nestjs-libraries/integrations/meta-app.config';
 import {
   BadRequestException,
   Body,
@@ -333,6 +335,7 @@ export class PublicIntegrationsController {
         picture: integration.picture,
         disabled: integration.disabled,
         profile: integration.profile,
+        ...(isMetaProvider(integration.providerIdentifier) ? { metaAppKey: integration.metaAppKey ?? LEGACY_META_APP } : {}),
         customer: integration.customer
           ? {
               id: integration.customer.id,
@@ -342,11 +345,18 @@ export class PublicIntegrationsController {
       }));
   }
 
+  @Get('/integrations/meta-apps')
+  @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
+  getMetaApps(@GetOrgFromRequest() org: Organization) {
+    return listMetaApps(org.id);
+  }
+
   @Get('/social/:integration')
   @CheckPolicies([AuthorizationActions.Create, Sections.CHANNEL])
   async getIntegrationUrl(
     @Param('integration') integration: string,
     @Query('refresh') refresh: string,
+    @Query('metaAppKey') metaAppKey: string,
     @GetOrgFromRequest() org: Organization
   ) {
     Sentry.metrics.count('public_api-request', 1);
@@ -365,8 +375,14 @@ export class PublicIntegrationsController {
       ? this._integrationManager.getMigrationTarget(integration)
       : undefined;
 
+    const providerIdentifier = migrateTo || integration;
+    const existing = refresh ? await this._integrationService.getIntegrationById(org.id, refresh) : undefined;
+    const refreshInternalId = existing?.internalId || refresh;
+    const selectedMetaApp = await this._integrationService.selectMetaApp(
+      org.id, providerIdentifier, metaAppKey, refreshInternalId
+    );
     const integrationProvider = this._integrationManager.getSocialIntegration(
-      migrateTo || integration
+      providerIdentifier, selectedMetaApp, org.id
     );
 
     if (integrationProvider.externalUrl) {
@@ -381,17 +397,14 @@ export class PublicIntegrationsController {
     try {
       const { codeVerifier, state, url } =
         await integrationProvider.generateAuthUrl();
+      await bindMetaOAuth(state, providerIdentifier, org.id, selectedMetaApp);
 
       if (refresh) {
         // The callback matches the channel by its provider account id, while
         // API callers only know the integration id.
-        const existing = await this._integrationService.getIntegrationById(
-          org.id,
-          refresh
-        );
         await ioRedis.set(
           `refresh:${state}`,
-          existing?.internalId || refresh,
+          refreshInternalId,
           'EX',
           3600
         );
@@ -420,7 +433,8 @@ export class PublicIntegrationsController {
       return await this._integrationService.createConnectLink(
         org.id,
         body.integration,
-        body.redirectUrl
+        body.redirectUrl,
+        body.metaAppKey
       );
     } catch (err) {
       // Refused integrations keep this route's { msg } error shape

@@ -32,6 +32,7 @@ Use this when the user wants to add (connect) a new social media channel to Post
 It returns the URL of a Postiz page. The user opens it in a browser, reads what connecting the channel means, and continues to the platform to sign in and approve the access.
 The channel is added only after the user completes that page, and is listed with the other integrations afterwards. The URL works for one hour.
 With a redirectUrl the browser is sent to that address once the channel is connected, and the Postiz page names that website before the user continues. Without it a user who is signed in to Postiz lands on their calendar, and anyone else sees a confirmation that the channel is connected.
+For Facebook and Instagram (Facebook Business), optionally specify metaAppKey from integrationList's metaApps. Omitting it uses the legacy application. Never request an app secret.
 It cannot reconnect or refresh an existing channel. Platforms that need an API key, an instance URL, a wallet or the browser extension are added from the Postiz dashboard instead.
 If the URL cannot be created, the result contains output.errors explaining why.
 `,
@@ -43,6 +44,8 @@ If the URL cannot be created, the result contains output.errors explaining why.
               .getLinkableSocialsIntegrations()
               .join(', ')})`
           ),
+        metaAppKey: z.string().regex(/^[a-z][a-z0-9-]{0,62}$/).optional()
+          .describe('Meta application key from integrationList; Facebook and Instagram (Facebook Business) only'),
         redirectUrl: z
           .string()
           .optional()
@@ -68,7 +71,8 @@ If the URL cannot be created, the result contains output.errors explaining why.
             output: await this._integrationService.createConnectLink(
               organizationId,
               inputData.platform,
-              inputData.redirectUrl
+              inputData.redirectUrl,
+              inputData.metaAppKey
             ),
           };
         } catch (err) {

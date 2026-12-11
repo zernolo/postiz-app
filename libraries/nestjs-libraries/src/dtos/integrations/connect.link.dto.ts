@@ -1,4 +1,4 @@
-import { IsDefined, IsIn, IsOptional, IsUrl } from 'class-validator';
+import { IsDefined, IsIn, IsOptional, IsUrl, Matches } from 'class-validator';
 import {
   allProviders,
   EmptySettings,
@@ -21,4 +21,8 @@ export class ConnectLinkDto {
     require_tld: false,
   })
   redirectUrl?: string;
+
+  @IsOptional()
+  @Matches(/^[a-z][a-z0-9-]{0,62}$/)
+  metaAppKey?: string;
 }
