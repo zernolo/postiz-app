@@ -1,5 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import { AuthController } from '@gitroom/backend/api/routes/auth.controller';
+import { MaatSsoController } from '@gitroom/backend/api/routes/maat-sso.controller';
+import { MaatSsoService } from '@gitroom/backend/services/auth/maat-sso.service';
 import { AuthService } from '@gitroom/backend/services/auth/auth.service';
 import { UsersController } from '@gitroom/backend/api/routes/users.controller';
 import { AuthMiddleware } from '@gitroom/backend/services/auth/auth.middleware';
@@ -93,6 +95,7 @@ const authenticatedController = [
         PaymentController,
         StripeController,
         AuthController,
+        MaatSsoController,
         PublicController,
         MonitorController,
         EnterpriseController,
@@ -104,6 +107,7 @@ const authenticatedController = [
       ],
   providers: [
     AuthService,
+    MaatSsoService,
     StripeService,
     PaymentService,
     PaymentProviderManager,

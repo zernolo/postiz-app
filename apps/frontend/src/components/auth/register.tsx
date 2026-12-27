@@ -15,6 +15,7 @@ import clsx from 'clsx';
 import { GoogleProvider } from '@gitroom/frontend/components/auth/providers/google.provider';
 import { AppleProvider } from '@gitroom/frontend/components/auth/providers/apple.provider';
 import { OauthProvider } from '@gitroom/frontend/components/auth/providers/oauth.provider';
+import { MaatSsoProvider } from '@gitroom/frontend/components/auth/providers/maat-sso.provider';
 import { useFireEvents } from '@gitroom/helpers/utils/use.fire.events';
 import { useVariables } from '@gitroom/react/helpers/variable.context';
 import { useTrack } from '@gitroom/react/helpers/use.track';
@@ -169,6 +170,7 @@ export function RegisterAfter({
             {t('continue_with', 'Continue With')}
           </div>
           <div className="flex flex-col text-[14px]">
+            {!isAfterProvider && <MaatSsoProvider />}
             {!isAfterProvider &&
               (!isGeneral ? (
                 <GithubProvider />

@@ -118,6 +118,7 @@ model User {
   sendFailureEmails     Boolean              @default(true)
   sendStreakEmails      Boolean              @default(true)
   oauthAuthorizations   OAuthAuthorization[]
+  maatSsoBindings       MaatSsoBinding[]
 
   @@unique([email, providerName])
   @@index([providerId, providerName])
@@ -127,6 +128,18 @@ model User {
   @@index([lastOnline])
   @@index([pictureId])
   @@index([deletedAt])
+}
+
+// Explicit native account association. The IdP does not create users or roles.
+model MaatSsoBinding {
+  issuer     String
+  subject    String
+  userId     String
+  validUntil DateTime?
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([issuer, subject])
+  @@index([userId])
 }
 
 model UsedCodes {
