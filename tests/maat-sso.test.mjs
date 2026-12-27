@@ -6,6 +6,7 @@ import {
   MaatSsoError,
   activeMaatBinding,
   beginMaatLogin,
+  checkMaatStartOrigin,
   completeMaatLogin,
   readMaatSsoConfig,
 } from '../apps/backend/src/services/auth/maat-sso.ts';
@@ -148,4 +149,10 @@ test('malformed broker identity is denied and never reaches binding lookup', asy
     async () => { throw new Error('must not resolve account'); },
     async () => new Response('not json', { status: 200 })
   ), e => e.reason === 'exchange_identity');
+});
+
+test('login initiation accepts only the configured frontend origin', () => {
+  assert.doesNotThrow(() => checkMaatStartOrigin(cfg, 'https://postiz.example.invalid'));
+  assert.throws(() => checkMaatStartOrigin(cfg, 'https://other.example.invalid'), e => e.reason === 'start_origin');
+  assert.throws(() => checkMaatStartOrigin(cfg, undefined), e => e.reason === 'start_origin');
 });

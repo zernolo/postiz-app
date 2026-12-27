@@ -40,7 +40,7 @@ export class MaatSsoController {
     this.protect(res);
     try {
       if (!req.is('application/json')) throw new MaatSsoError('invalid_request', 400);
-      const { state, url } = await this.sso.begin();
+      const { state, url } = await this.sso.begin(req.get('origin'));
       res.cookie(MAAT_STATE_COOKIE, state, {
         ...stateOptions,
         maxAge: MAAT_ATTEMPT_SECONDS * 1000,

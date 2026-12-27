@@ -51,7 +51,11 @@ native users must be activated, not deleted, with an enabled organization
 membership. The SSO-issued native session expires after eight hours. No
 offline provider tokens or refresh tokens are stored. No global logout or
 provider-session revocation is promised; the native local logout remains
-unchanged. Other native signed-token consumers must still be validated in
+unchanged. Browser initiation requires the configured frontend origin and a
+JSON POST; callback requires the host-only API state cookie. The native auth
+cookie retains Postiz's existing parent-domain scope so its frontend routing
+and logout continue to work; narrowing that scope is a separate native auth
+change, not part of this adapter. Other native signed-token consumers must still be validated in
 a real integration test; do not conclude universal immediate revocation from
 the adapter tests.
 
@@ -61,7 +65,7 @@ standalone broker-protocol fixture with Node 22.23.4 or compatible newer
 Node. It uses no IdP, real database, real Redis, network or production data.
 Then generate Prisma and build the actual native backend/frontend with the
 existing pinned pnpm/Node lifecycle in a private fixture. Verify login page
-contains the new button only when enabled; real broker HTTPS SSO, both
+contains the new button only when enabled; real broker HTTPS SSO (API host callback and frontend host cookie), both
 explicit bindings (if desired), ordinary native permissions, invalid code,
 replayed state, login with unknown or expired identity, deleted/inactive
 profile, native password login and local logout. No auto-registration.

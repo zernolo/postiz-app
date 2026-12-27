@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '@gitroom/nestjs-libraries/database/prisma/prisma.service';
 import { UsersService } from '@gitroom/nestjs-libraries/database/prisma/users/users.service';
+import { OrganizationService } from '@gitroom/nestjs-libraries/database/prisma/organizations/organization.service';
 import { ioRedis } from '@gitroom/nestjs-libraries/redis/redis.service';
 import { AuthService as AuthChecker } from '@gitroom/helpers/auth/auth.service';
 import {
@@ -9,6 +10,7 @@ import {
   MaatSsoError,
   activeMaatBinding,
   beginMaatLogin,
+  checkMaatStartOrigin,
   completeMaatLogin,
   readMaatSsoConfig,
 } from './maat-sso';
@@ -19,14 +21,17 @@ const key = (state: string) => 'maat-sso:postiz:' + state;
 export class MaatSsoService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly users: UsersService
+    private readonly users: UsersService,
+    private readonly organizations: OrganizationService
   ) {}
 
-  async begin() {
+  async begin(origin: string | undefined) {
     // Use the server's existing Redis. An in-memory mock cannot safely share
     // pending attempts across requests/workers.
     if (!process.env.REDIS_URL) throw new MaatSsoError('redis', 503);
-    return beginMaatLogin(readMaatSsoConfig(), async (state, verifier) =>
+    const cfg = readMaatSsoConfig();
+    checkMaatStartOrigin(cfg, origin);
+    return beginMaatLogin(cfg, async (state, verifier) =>
       (await ioRedis.set(key(state), verifier, 'EX', MAAT_ATTEMPT_SECONDS, 'NX')) === 'OK'
     );
   }
@@ -53,11 +58,10 @@ export class MaatSsoService {
 
     const user = await this.users.getUserById(binding.userId);
     if (!user?.activated) throw new MaatSsoError('native_profile_unavailable');
-    const membership = await this.prisma.userOrganization.findFirst({
-      where: { userId: user.id, disabled: false },
-      select: { id: true },
-    });
-    if (!membership) throw new MaatSsoError('native_profile_unavailable');
+    const organizations = await this.organizations.getOrgsByUserId(user.id);
+    if (!organizations.some((org) => org.users[0] && !org.users[0].disabled)) {
+      throw new MaatSsoError('native_profile_unavailable');
+    }
 
     // Keep Postiz's native authentication and role resolution. Never use an
     // email, Keycloak role, invite cookie, or provider token to grant access.

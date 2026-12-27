@@ -71,6 +71,14 @@ export function readMaatSsoConfig(env = process.env): MaatSsoConfig {
   return { loginUrl, exchangeUrl, issuer, frontendUrl, credential };
 }
 
+export function checkMaatStartOrigin(cfg: MaatSsoConfig, origin: string | undefined) {
+  // Native backend CORS may allow other configured origins. A browser login
+  // attempt belongs specifically to the configured Postiz frontend.
+  if (origin !== new URL(cfg.frontendUrl).origin) {
+    throw new MaatSsoError('start_origin');
+  }
+}
+
 const generateOpaque = () => randomBytes(32).toString('base64url');
 
 export async function beginMaatLogin(
