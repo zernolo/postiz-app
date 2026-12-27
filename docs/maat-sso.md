@@ -73,3 +73,15 @@ After real login, check same native organization, profiles and scheduled
 posts read-only. Check both frontend and backend route identities and
 version before enabling production; preserve external social OAuth
 callbacks. Compare the deployed checkout with this branch before building.
+
+### MAAT Develop candidate verification
+The optional `.maat/setup` and `.maat/test` lifecycle runs in its isolated job
+checkout with the native Node 22 toolchain. It requires the already-declared
+pnpm 10.6.1 (private job installation of that tool if necessary), the frozen
+workspace lockfile, and local pinned Prisma 6.5.0 validate/generate. Install
+lifecycle scripts are deliberately disabled. No database or Redis is started;
+the schema environment is a synthetic unreachable endpoint, with no deploy
+or real project settings. The test runs the standalone SSO fixture, then
+backend TypeScript no-emit verification, Next type generation and frontend
+TypeScript no-emit verification. These are type checks, not production bundle
+builds, native service tests, or an end-to-end broker collaudo.

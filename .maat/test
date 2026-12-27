@@ -1,0 +1,22 @@
+#!/bin/bash
+set -euo pipefail
+
+cd "$MAAT_REPO"
+[[ $(git rev-parse HEAD) == "$MAAT_COMMIT" ]]
+work="$MAAT_WORK/postiz-verify"
+read -r pnpm_bin < "$work/pnpm-path"
+fixture=(
+  env -i "PATH=$PATH" "HOME=$work/home" CI=true
+  "npm_config_cache=$work/npm-cache" "npm_config_registry=https://registry.npmjs.org"
+  "npm_config_userconfig=$work/home/.npmrc"
+  "DATABASE_URL=postgresql://postiz_fixture:fixture@127.0.0.1:1/postiz_fixture"
+  NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=4096
+)
+
+"${fixture[@]}" node --experimental-strip-types --test tests/maat-sso.test.mjs
+"${fixture[@]}" "$pnpm_bin" exec tsc --project apps/backend/tsconfig.build.json --noEmit --incremental false
+echo "POSTIZ_BACKEND_TYPES_OK $MAAT_COMMIT"
+"${fixture[@]}" "$pnpm_bin" --filter ./apps/frontend exec next typegen
+"${fixture[@]}" "$pnpm_bin" exec tsc --project apps/frontend/tsconfig.json --noEmit --incremental false
+echo "POSTIZ_FRONTEND_TYPES_OK $MAAT_COMMIT"
+echo "POSTIZ_MAAT_SSO_TEST_OK $MAAT_COMMIT"
