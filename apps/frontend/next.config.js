@@ -1,8 +1,17 @@
 // @ts-check
 import { withSentryConfig } from '@sentry/nextjs';
 
+// The MAAT build supplies its exact Git SHA. A local development build may
+// omit it; the source offer still points at MAAT's public branch.
+const releaseCommit = /^[0-9a-f]{40}$/.test(process.env.MAAT_RELEASE_COMMIT || '')
+  ? process.env.MAAT_RELEASE_COMMIT
+  : '';
+const sourceUrl = 'https://github.com/zernolo/postiz-app/tree/' +
+  (releaseCommit || 'maat/main');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  env: { MAAT_RELEASE_COMMIT: releaseCommit },
   experimental: {
     proxyTimeout: 90_000,
   },
@@ -16,6 +25,7 @@ const nextConfig = {
             key: 'Document-Policy',
             value: 'js-profiling',
           },
+          { key: 'Link', value: '<' + sourceUrl + '>; rel="source"' },
         ],
       },
     ];

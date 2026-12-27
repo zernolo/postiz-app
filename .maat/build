@@ -11,6 +11,7 @@ fixture=(
   "npm_config_userconfig=$work/home/.npmrc"
   "DATABASE_URL=postgresql://postiz_fixture:fixture@127.0.0.1:1/postiz_fixture"
   NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=4096
+  "MAAT_RELEASE_COMMIT=$MAAT_COMMIT"
   FRONTEND_URL=https://postiz.fixture.invalid
   MAIN_URL=https://postiz.fixture.invalid
   NEXT_PUBLIC_BACKEND_URL=https://api.postiz.fixture.invalid
@@ -27,5 +28,8 @@ mkdir -p "$work/uploads"
 "${fixture[@]}" "$pnpm_bin" run build:backend
 echo "POSTIZ_NATIVE_BACKEND_BUILD_OK $MAAT_COMMIT"
 "${fixture[@]}" "$pnpm_bin" run build:frontend
+# The build must embed its exact source revision, not a mutable runtime value.
+grep -rlF "$MAAT_COMMIT" apps/frontend/.next/server >/dev/null
+echo "POSTIZ_MAAT_SOURCE_MARKER_OK $MAAT_COMMIT"
 echo "POSTIZ_NATIVE_FRONTEND_BUILD_OK $MAAT_COMMIT"
 echo "POSTIZ_NATIVE_BUILD_OK $MAAT_COMMIT"

@@ -93,3 +93,14 @@ service or demonstrate a real login; generated bundles remain in the job
 workspace and are not release artifacts. If upstream scripts need resources
 or settings not supplied by this fixture, report the error rather than use
 production credentials or service URLs.
+
+### Corresponding Source offer and release identity
+Postiz is AGPL-3.0. The ordinary web UI includes a visible source link (and
+frontend HTTP Link header), independent of the SSO feature flag. The MAAT
+build supplies `MAAT_RELEASE_COMMIT` as the exact Git SHA at build time;
+Next embeds the marker and an exact public MAAT fork source URL in the bundle.
+For a native release, set this to the checked-out commit for the frontend
+build, verify the `maat-release` HTML meta marker and source link match it,
+and ensure that public GitHub commit includes the corresponding build inputs
+and adjustments. Unmarked development builds link to the public MAAT branch;
+that fallback is not sufficient for verifying a production release.

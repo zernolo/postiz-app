@@ -132,6 +132,15 @@ function LayoutContextInner(params: { children: ReactNode }) {
   return (
     <FetchWrapperComponent baseUrl={backendUrl} afterRequest={afterRequest}>
       {params?.children || <></>}
+      <a
+        href={'https://github.com/zernolo/postiz-app/tree/' +
+          (process.env.MAAT_RELEASE_COMMIT || 'maat/main')}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="fixed bottom-2 right-2 z-50 rounded bg-black/80 px-2 py-1 text-xs text-white underline"
+      >
+        Source code · AGPL-3.0
+      </a>
     </FetchWrapperComponent>
   );
 }
