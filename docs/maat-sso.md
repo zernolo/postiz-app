@@ -85,3 +85,11 @@ or real project settings. The test runs the standalone SSO fixture, then
 backend TypeScript no-emit verification, Next type generation and frontend
 TypeScript no-emit verification. These are type checks, not production bundle
 builds, native service tests, or an end-to-end broker collaudo.
+
+The optional `.maat/build` runs the existing `build:backend` and
+`build:frontend` package scripts under the same isolated setup with synthetic
+`.invalid` URLs and no live configuration. A build passing does not start a
+service or demonstrate a real login; generated bundles remain in the job
+workspace and are not release artifacts. If upstream scripts need resources
+or settings not supplied by this fixture, report the error rather than use
+production credentials or service URLs.

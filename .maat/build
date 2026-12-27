@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+
+cd "$MAAT_REPO"
+[[ $(git rev-parse HEAD) == "$MAAT_COMMIT" ]]
+work="$MAAT_WORK/postiz-verify"
+read -r pnpm_bin < "$work/pnpm-path"
+fixture=(
+  env -i "PATH=$(dirname "$pnpm_bin"):$PATH" "HOME=$work/home" CI=true
+  "npm_config_cache=$work/npm-cache" "npm_config_registry=https://registry.npmjs.org"
+  "npm_config_userconfig=$work/home/.npmrc"
+  "DATABASE_URL=postgresql://postiz_fixture:fixture@127.0.0.1:1/postiz_fixture"
+  NEXT_TELEMETRY_DISABLED=1 NODE_OPTIONS=--max-old-space-size=4096
+  FRONTEND_URL=https://postiz.fixture.invalid
+  MAIN_URL=https://postiz.fixture.invalid
+  NEXT_PUBLIC_BACKEND_URL=https://api.postiz.fixture.invalid
+  BACKEND_INTERNAL_URL=http://127.0.0.1:1
+  STORAGE_PROVIDER=local
+  "UPLOAD_DIRECTORY=$work/uploads"
+  NEXT_PUBLIC_UPLOAD_STATIC_DIRECTORY=https://postiz.fixture.invalid/uploads
+)
+
+mkdir -p "$work/uploads"
+# Native build scripts only: no service starts, no Prisma DB push and no
+# runtime identity/Stripe/social credentials. All generated files remain
+# within the disposable job checkout/workspace.
+"${fixture[@]}" "$pnpm_bin" run build:backend
+echo "POSTIZ_NATIVE_BACKEND_BUILD_OK $MAAT_COMMIT"
+"${fixture[@]}" "$pnpm_bin" run build:frontend
+echo "POSTIZ_NATIVE_FRONTEND_BUILD_OK $MAAT_COMMIT"
+echo "POSTIZ_NATIVE_BUILD_OK $MAAT_COMMIT"
